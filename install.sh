@@ -21,12 +21,12 @@ RIPTIDE_VERSION="1.0.47"
 # own repository, which is private and therefore cannot serve the payload.
 # The zip is checksummed by PAYLOAD_MD5 below, and that check runs before
 # anything is installed.
-PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.47/Riptide-1.0.47-rbx0749.zip"
-PAYLOAD_MD5="dc67684cb7e54aa89e35e4b63a23d151"
-RBX_VERSION="version-b1d67a8b6a484cff"
-RBX_PLAYER="0.749.0.7491426"
+PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.47/Riptide-1.0.47-rbx0748.zip"
+PAYLOAD_MD5="680d79cb1ce630eb07c098dc34181b75"
+RBX_VERSION="version-445548190fe44ee2"
+RBX_PLAYER="0.748.0.7481526"
 RBX_URL="https://setup.rbxcdn.com/mac/${RBX_VERSION}-RobloxPlayer.zip"
-RBX_MD5="1b2591dac47736629e7f71168b388fdc"
+RBX_MD5="0e880042812981843c57f63b1f5a51dc"
 INSTALLER_URL="https://raw.githubusercontent.com/larperiphoneboi/riptide-installer/main/install.sh"
 
 if [ -w "/Applications" ]; then
