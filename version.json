@@ -1,11 +1,11 @@
 {
-  "version": "1.0.47",
-  "build": 149,
+  "version": "1.0.72",
+  "build": 174,
   "notes": [
-    "Fixed script execution on Roblox 0.749.0.7491426. The previous payload shipped stale 748 offsets, so scripts queued but never executed, and it paired a 1.0.46 GUI with a 1.0.47 handshake key, which is why Execute failed with no acknowledgement.",
-    "This build is the correct pair: 749 offsets verified against the live client (0 of 61 stale) and matching GUI/dylib handshake keys.",
-    "Requires Roblox 0.749.0.7491426. Re-run the install script if you are on another build - it pins the right one.",
-    "If scripts still do not run, quit Roblox completely, then relaunch Riptide and press Execute."
+    "Roblox 0.749 CallInfo layout corrected (func 0x8, top 0x10, base 0x18). debug.getstack(1) and the whole-frame debug.getstack(1) now return the caller's stack; both used to raise 'level out of range'.",
+    "The level-taking debug entry points now resolve a level with the same caller-relative rule, so debug.setupvalue and debug.getstack agree on which frame level 1 is.",
+    "sUNC is not scored in this release. The suite on 0.749 still reports eight failing checks and the client dies about 56 s in, so no success rate is claimed here.",
+    "Requires Roblox 0.749.0.7491426. Re-run this installer if you are on another build - it pins the right one."
   ],
   "installer_url": "https://raw.githubusercontent.com/larperiphoneboi/riptide-installer/main/install.sh",
   "roblox_pin": "0.749.0.7491426"
