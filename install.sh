@@ -15,20 +15,7 @@ GUT='  '                   # every line shares this left gutter
 RULE_W=52                  # hairline width
 
 RIPTIDE_VERSION="1.0.72"
-# What this is: the Riptide app bundle (the editor GUI plus the executor
-# dylib), zipped. It is attached to a release in this same public installer
-# repo, so the download needs no account and no token — unlike the executor's
-# own repository, which is private and therefore cannot serve the payload.
-# The zip is verified before anything is installed: against the md5 pinned
-# below once publish.sh has stamped one, and otherwise against the sha256 the
-# release itself publishes for this asset (see asset_digest).
-#
-# RIPTIDE_VERSION, PAYLOAD_URL and PAYLOAD_MD5 are written by publish.sh after
-# it builds the zip — the asset's hash cannot be known before it exists, and
-# every release rotates the secrets that end up in the dylib, so hand-editing
-# them guarantees they describe the previous release. Until that happens
-# PAYLOAD_MD5 carries the sentinel below, and the hash is read from the
-# release's own sha256 (see asset_digest) instead of being skipped.
+
 PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.72/Riptide-1.0.72.zip"
 PAYLOAD_MD5="ac6e3a2fb0e49366a6a5e47f2fbdc892"
 RBX_VERSION="version-b1d67a8b6a484cff"
@@ -43,15 +30,13 @@ else
   APP_DIR="$HOME/Applications"
 fi
 
-# A hairline. Built with printf + tr rather than a character-append loop:
-# bash mangles multi-byte box-drawing characters when it grows a string, so we
-# let printf lay down the width and tr swap the glyph.
+
 rule() {
   local n="${1:-${RULE_W:-52}}"
   printf "%${n}s" "" | tr ' ' '─'
 }
 
-# A section is a title with a hairline under it — no arrows, no boxes.
+
 section() {
   echo
   echo -e "${GUT}${ACCENT}${1}${NC}"
@@ -76,22 +61,13 @@ verify_md5() {
 }
 export -f verify_md5
 
-# GitHub publishes a sha256 for every release asset. The zip's md5 can only be
-# known once the zip exists, so an installer pushed ahead of its release - or
-# rebuilt and re-uploaded under the same tag - resolves the hash from the
-# release itself instead of demanding a re-push of this file. The pinned md5 is
-# preferred whenever publish.sh has stamped one.
+
 asset_digest() {
   local url="$1" api asset
   api="$(printf '%s' "$url" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/.*#https://api.github.com/repos/\1/releases/tags/\2#p')"
   asset="${url##*/}"
   { [ -n "$api" ] && [ -n "$asset" ]; } || return 1
-  # A tag can carry several assets (v1.0.47 carries one per Roblox build), so
-  # the digest has to come from the object whose name matches this asset, not
-  # from the first digest in the response. The API pretty-prints, so the name
-  # and the digest are on different lines: arm on the matching name and take the
-  # first sha256 after it. A compact response puts both on one line and the same
-  # two rules still fire in order.
+
   curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$api" 2>/dev/null \
     | awk -v a="$asset" '
         {
@@ -129,11 +105,7 @@ verify_payload() {
 }
 export -f verify_payload
 
-# Everything from here down removes the user's Roblox and Riptide before it
-# touches PAYLOAD_URL, so a release that is missing, renamed or rate-limited
-# used to cost them their install and a 140 MB re-download before refusing.
-# Check the payload is actually there - and that its hash can be resolved -
-# while nothing has been touched yet.
+
 preflight_payload() {
   local code
   code="$(curl -sIL -o /dev/null -w '%{http_code}' --max-time 20 "$PAYLOAD_URL" 2>/dev/null || true)"
@@ -155,8 +127,7 @@ LICENCE_DIR="$HOME/Library/Application Support/Riptide"
 LICENCE_FILE="$LICENCE_DIR/license"
 LICENCE_API="${RIPTIDE_LICENSE_API:-https://riptide-account.theeuntra.workers.dev}"
 
-# The machine id the app will present: IOPlatformUUID salted and hashed, the
-# same recipe as license.rs. A key is bound to this, not to the install.
+
 machine_hwid() {
   local uuid
   uuid="$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
@@ -164,16 +135,13 @@ machine_hwid() {
   printf 'riptide-hwid-v1:%s' "$uuid" | shasum -a 256 | awk '{print $1}'
 }
 
-# The local development key: accepted as typed, at the prompt, with no call to
-# the account Worker and no RPD shape test. Frozen tr rather than ${KEY,,}
-# because macOS ships bash 3.2.
+
 DEV_KEY="devlolsecretkey"
 is_dev_key() {
   [ "$(printf '%s' "$1" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" = "$DEV_KEY" ]
 }
 
-# RPD xxxx xxxx xxxx xxxx, in any case, with or without dashes. I/L/O/U are not
-# in the alphabet and are mapped to the characters they look like.
+
 normalise_key() {
   local raw compact fixed
   raw="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]' | tr -cd '0-9A-Z')"
@@ -309,17 +277,7 @@ main() {
     xattr -dr com.apple.quarantine '$APP_DIR/Riptide.app'
   "
 
-  # No load command is written into RobloxPlayer. The client's Mach-O header
-  # stays stock; Roblox.app's CFBundleExecutable is the launcher, and the
-  # launcher execs the real binary with DYLD_INSERT_LIBRARIES set. The dylib's
-  # constructor unsets the variable and rewrites its dyld image name (see
-  # src/stealth.hpp), so a self-integrity check has nothing to read.
-  # The launcher is the bundle's CFBundleExecutable now, so signing it as a
-  # bare file fails: codesign resolves it as the app's main executable and
-  # validates the whole bundle, which still carries Roblox's signature and a
-  # nested RobloxPlayer. Sign the bundle itself, after the new executable and
-  # Info.plist are in place. --deep is what reaches the nested player and
-  # dylibs; per-file signing in that order is what broke 1.0.41's first upload.
+  
   section "Preparing RobloxPlayer"
   run_step "Installing the launcher" bash -c "
     rm -rf '$APP_DIR/Roblox.app/Contents/MacOS/RobloxPlayerInstaller.app' &&
