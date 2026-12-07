@@ -14,15 +14,23 @@ CHECK="${OKC}✓${NC}"; CROSS="${BADC}✕${NC}"; INFO="${DIM}›${NC}"; WARN="${
 GUT='  '                   # every line shares this left gutter
 RULE_W=52                  # hairline width
 
-RIPTIDE_VERSION="1.0.47"
+RIPTIDE_VERSION="1.0.72"
 # What this is: the Riptide app bundle (the editor GUI plus the executor
 # dylib), zipped. It is attached to a release in this same public installer
 # repo, so the download needs no account and no token — unlike the executor's
 # own repository, which is private and therefore cannot serve the payload.
-# The zip is checksummed by PAYLOAD_MD5 below, and that check runs before
-# anything is installed.
-PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.47/Riptide-1.0.47-rbx0749.zip"
-PAYLOAD_MD5="dc67684cb7e54aa89e35e4b63a23d151"
+# The zip is verified before anything is installed: against the md5 pinned
+# below once publish.sh has stamped one, and otherwise against the sha256 the
+# release itself publishes for this asset (see asset_digest).
+#
+# RIPTIDE_VERSION, PAYLOAD_URL and PAYLOAD_MD5 are written by publish.sh after
+# it builds the zip — the asset's hash cannot be known before it exists, and
+# every release rotates the secrets that end up in the dylib, so hand-editing
+# them guarantees they describe the previous release. Until that happens
+# PAYLOAD_MD5 carries the sentinel below, and the hash is read from the
+# release's own sha256 (see asset_digest) instead of being skipped.
+PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.72/Riptide-1.0.72.zip"
+PAYLOAD_MD5="ac6e3a2fb0e49366a6a5e47f2fbdc892"
 RBX_VERSION="version-b1d67a8b6a484cff"
 RBX_PLAYER="0.749.0.7491426"
 RBX_URL="https://setup.rbxcdn.com/mac/${RBX_VERSION}-RobloxPlayer.zip"
@@ -68,6 +76,81 @@ verify_md5() {
 }
 export -f verify_md5
 
+# GitHub publishes a sha256 for every release asset. The zip's md5 can only be
+# known once the zip exists, so an installer pushed ahead of its release - or
+# rebuilt and re-uploaded under the same tag - resolves the hash from the
+# release itself instead of demanding a re-push of this file. The pinned md5 is
+# preferred whenever publish.sh has stamped one.
+asset_digest() {
+  local url="$1" api asset
+  api="$(printf '%s' "$url" | sed -nE 's#^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/.*#https://api.github.com/repos/\1/releases/tags/\2#p')"
+  asset="${url##*/}"
+  { [ -n "$api" ] && [ -n "$asset" ]; } || return 1
+  # A tag can carry several assets (v1.0.47 carries one per Roblox build), so
+  # the digest has to come from the object whose name matches this asset, not
+  # from the first digest in the response. The API pretty-prints, so the name
+  # and the digest are on different lines: arm on the matching name and take the
+  # first sha256 after it. A compact response puts both on one line and the same
+  # two rules still fire in order.
+  curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' "$api" 2>/dev/null \
+    | awk -v a="$asset" '
+        {
+          if (!hit) {
+            at = index($0, "\"" a "\"")
+            if (!at) next
+            hit = 1
+            line = substr($0, at)
+          } else line = $0
+          if (match(line, /sha256:[0-9a-f]+/)) {
+            print substr(line, RSTART + 7, RLENGTH - 7)
+            exit
+          }
+        }
+      '
+}
+export -f asset_digest
+
+verify_payload() {
+  local file="$1" url="$2" pinned="$3" digest got
+  if [ "$pinned" != "unpublished" ]; then
+    verify_md5 "$file" "$pinned" "Riptide"
+    return
+  fi
+  digest="$(asset_digest "$url")"
+  if [ -z "$digest" ]; then
+    echo "  ✕ Riptide has no pinned checksum, and no asset digest could be read for"
+    echo "    $(printf '%s' "$url" | sed -E 's#^https://github.com/##')."
+    echo "    Either the release has no asset by that name yet, or api.github.com"
+    echo "    did not answer (it rate-limits anonymous calls). Riptide was not installed."
+    exit 1
+  fi
+  got="$(shasum -a 256 "$file" | awk '{print $1}')"
+  [ "$got" = "$digest" ] || { echo "  ✕ Riptide failed the sha256 check (got $got, expected $digest)"; exit 1; }
+}
+export -f verify_payload
+
+# Everything from here down removes the user's Roblox and Riptide before it
+# touches PAYLOAD_URL, so a release that is missing, renamed or rate-limited
+# used to cost them their install and a 140 MB re-download before refusing.
+# Check the payload is actually there - and that its hash can be resolved -
+# while nothing has been touched yet.
+preflight_payload() {
+  local code
+  code="$(curl -sIL -o /dev/null -w '%{http_code}' --max-time 20 "$PAYLOAD_URL" 2>/dev/null || true)"
+  if [ "$code" != "200" ]; then
+    echo "  ✕ Riptide $RIPTIDE_VERSION is not downloadable yet (HTTP ${code:-none})."
+    echo "    Nothing was changed. The release asset is missing at:"
+    echo "    $PAYLOAD_URL"
+    exit 1
+  fi
+  if [ "$PAYLOAD_MD5" = "unpublished" ] && [ -z "$(asset_digest "$PAYLOAD_URL")" ]; then
+    echo "  ✕ The release published no checksum for its asset, so the download"
+    echo "    could not be verified. Nothing was changed."
+    exit 1
+  fi
+}
+export -f preflight_payload
+
 LICENCE_DIR="$HOME/Library/Application Support/Riptide"
 LICENCE_FILE="$LICENCE_DIR/license"
 LICENCE_API="${RIPTIDE_LICENSE_API:-https://riptide-account.theeuntra.workers.dev}"
@@ -79,6 +162,14 @@ machine_hwid() {
   uuid="$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
   [ -n "$uuid" ] || uuid="unknown-machine"
   printf 'riptide-hwid-v1:%s' "$uuid" | shasum -a 256 | awk '{print $1}'
+}
+
+# The local development key: accepted as typed, at the prompt, with no call to
+# the account Worker and no RPD shape test. Frozen tr rather than ${KEY,,}
+# because macOS ships bash 3.2.
+DEV_KEY="devlolsecretkey"
+is_dev_key() {
+  [ "$(printf '%s' "$1" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" = "$DEV_KEY" ]
 }
 
 # RPD xxxx xxxx xxxx xxxx, in any case, with or without dashes. I/L/O/U are not
@@ -131,7 +222,6 @@ surf_report() {
   echo -e "${GUT}${DIM}version${NC}   ${BOLD}$RIPTIDE_VERSION${NC}"
   echo -e "${GUT}${DIM}installed${NC} $APP_DIR/Riptide.app"
   echo -e "${GUT}${DIM}roblox${NC}    ${BOLD}${RBX_PLAYER}${NC} ${DIM}· latest supported${NC}"
-  echo -e "${GUT}${DIM}sunc${NC}      ${BOLD}86/86${NC} ${DIM}· 100%${NC}"
   echo
 }
 
@@ -179,6 +269,9 @@ main() {
   run_step "Killing Roblox processes" bash -c \
     'killall -9 RobloxCrashHandler RobloxMenuBar RobloxPlayer Roblox 2>/dev/null || true'
 
+  section "Checking the release"
+  run_step "Verifying Riptide $RIPTIDE_VERSION is downloadable" preflight_payload
+
   section "Removing previous installs"
   for target in "$APP_DIR/Roblox.app" "$APP_DIR/Riptide.app"; do
     [ -e "$target" ] || continue
@@ -208,8 +301,8 @@ main() {
 
   section "Installing Riptide $RIPTIDE_VERSION"
   run_step "Downloading the Riptide payload" bash -c "
-    curl -# -L '$PAYLOAD_URL' -o '$TEMP/Riptide.zip' &&
-    verify_md5 '$TEMP/Riptide.zip' '$PAYLOAD_MD5' 'Riptide' &&
+    curl -# -fL '$PAYLOAD_URL' -o '$TEMP/Riptide.zip' &&
+    verify_payload '$TEMP/Riptide.zip' '$PAYLOAD_URL' '$PAYLOAD_MD5' &&
     unzip -oq '$TEMP/Riptide.zip' -d '$TEMP' &&
     rm -rf '$APP_DIR/Riptide.app' &&
     mv '$TEMP/Riptide.app' '$APP_DIR/Riptide.app' &&
@@ -248,7 +341,11 @@ main() {
       read -r KEY < /dev/tty || true
     fi
   fi
-  if [ -n "$KEY" ]; then
+  if [ -n "$KEY" ] && is_dev_key "$KEY"; then
+    KEY="$DEV_KEY"
+    save_licence "$KEY"
+    echo -e "${GUT}${OKC}✓${NC} development key accepted — no licence server was contacted"
+  elif [ -n "$KEY" ]; then
     KEY="$(normalise_key "$KEY")"
     if [ -z "$KEY" ]; then
       echo -e "${GUT}${BADC}✕${NC} that is not a Riptide key (RPD-XXXX-XXXX-XXXX-XXXX)"
