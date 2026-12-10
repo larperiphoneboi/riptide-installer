@@ -1,12 +1,16 @@
 {
-  "version": "1.0.72",
-  "build": 174,
+  "version": "1.0.73",
+  "build": 175,
   "notes": [
-    "Roblox 0.749 CallInfo layout corrected (func 0x8, top 0x10, base 0x18). debug.getstack(1) and the whole-frame debug.getstack(1) now return the caller's stack; both used to raise 'level out of range'.",
-    "The level-taking debug entry points now resolve a level with the same caller-relative rule, so debug.setupvalue and debug.getstack agree on which frame level 1 is.",
-    "sUNC is not scored in this release. The suite on 0.749 still reports eight failing checks and the client dies about 56 s in, so no success rate is claimed here.",
-    "Requires Roblox 0.749.0.7491426. Re-run this installer if you are on another build - it pins the right one."
+    "Roblox 0.750.0.7502041 cutover. Every lua_State, global_State, Proto and Closure offset was remeasured against the new client and moved into luaobj.hpp, so the 28 hardcoded reads that main.cpp used to carry (L+0x48, gs+0x70 and friends) are now luaobj::state::* and luaobj::globalstate::mainthread. lua_mainthread's whole body on 0.750 is mov rax,[rdi+0x18]; mov rax,[rax+0xa8]; ret, which is where global=0x18 and gs+0xa8 come from.",
+    "newcclosure accepts Luau payloads again. 0.750 split the C/Luau union that used to share one slot: c.f sits at 0x28 and the Proto at 0x18, so the old decide-by-value fallback read junk for every Luau closure and refused it with 'bad proto body=0x0'. plausibleClosure now branches on the isC byte and reads the field that actually holds the body for that kind. That refusal is what was taking getcallingscript and getscriptfromthread down with it.",
+    "script.Parent is no longer nil. The synthetic LocalScript is parented to a holder Folder that has Parent=nil, so script.Parent casts as an Instance for any script that passes it into an Instance-expecting API, while DataModel walkers still cannot reach it from the root.",
+    "publish.sh now names CMAKE_OSX_ARCHITECTURES on every configure. The CMake default is not FORCE, so a build/ that had been configured for one arch would keep that setting through every later publish: the arm64 slice has no decompressbytecode offset, which lets the compiler prove the decompiler call site dead and drop the whole archive, and the release then ships without a decompiler with nothing erroring.",
+    "Release binaries no longer name the machine that built them. The GUI's dev-only fallbacks to env!(\"CARGO_MANIFEST_DIR\") are behind cfg(debug_assertions) now, so a release build carries no /Users/<name> source path and the publish leak scan can pass on a clean tree instead of being told to ignore it.",
+    "The leak scan no longer fails on /Users/Shared. It is a system shared folder that home_dir() legitimately uses as a fallback, not a build-host path, and strings -a can glue it to the next literal c-string.",
+    "sUNC on 0.750 is 53 passed / 34 failed with this build. The closure and layout fixes above removed the newcclosure cascade; hookfunction is the next blocker, and it is what clonefunction, restorefunction and a run of debug tests sit behind.",
+    "Requires Roblox 0.750.0.7502041. One join in two still dies before autoexec fires in the anonymous AOT image; relaunch until the client survives the first few seconds, then execute."
   ],
   "installer_url": "https://raw.githubusercontent.com/larperiphoneboi/riptide-installer/main/install.sh",
-  "roblox_pin": "0.749.0.7491426"
+  "roblox_pin": "0.750.0.7502041"
 }

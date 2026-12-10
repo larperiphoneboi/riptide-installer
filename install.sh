@@ -14,14 +14,14 @@ CHECK="${OKC}✓${NC}"; CROSS="${BADC}✕${NC}"; INFO="${DIM}›${NC}"; WARN="${
 GUT='  '                   # every line shares this left gutter
 RULE_W=52                  # hairline width
 
-RIPTIDE_VERSION="1.0.72"
+RIPTIDE_VERSION="1.0.73"
 
-PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.72/Riptide-1.0.72.zip"
-PAYLOAD_MD5="ac6e3a2fb0e49366a6a5e47f2fbdc892"
-RBX_VERSION="version-b1d67a8b6a484cff"
-RBX_PLAYER="0.749.0.7491426"
+PAYLOAD_URL="https://github.com/larperiphoneboi/riptide-installer/releases/download/v1.0.73/Riptide-1.0.73.zip"
+PAYLOAD_MD5="e27e28c57591a8f64d8099c040beab6d"
+RBX_VERSION="version-9dfb6a41b3924b16"
+RBX_PLAYER="0.750.0.7502041"
 RBX_URL="https://setup.rbxcdn.com/mac/${RBX_VERSION}-RobloxPlayer.zip"
-RBX_MD5="1b2591dac47736629e7f71168b388fdc"
+RBX_MD5="7b95f8cdb2b25f729523b528e7809589"
 INSTALLER_URL="https://raw.githubusercontent.com/larperiphoneboi/riptide-installer/main/install.sh"
 
 if [ -w "/Applications" ]; then
